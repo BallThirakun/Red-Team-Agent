@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secure LoRaWAN Gateway Testbed — Live Simulator</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #1e293b;
+      --blue: #60a5fa;
+      --blue-solid: #2563eb;
+      --blue-soft: rgba(30, 58, 138, 0.24);
+      --blue-border: rgba(59, 130, 246, 0.5);
+      --red: #f87171;
+      --red-solid: #dc2626;
+      --red-soft: rgba(127, 29, 29, 0.25);
+      --red-border: rgba(239, 68, 68, 0.65);
+      --purple: #c084fc;
+      --purple-soft: rgba(88, 28, 135, 0.22);
+      --purple-border: rgba(168, 85, 247, 0.6);
+      --green: #34d399;
+      --green-soft: rgba(6, 78, 59, 0.24);
+      --green-border: rgba(16, 185, 129, 0.6);
+      --orange: #fb923c;
+      --orange-soft: rgba(124, 45, 18, 0.22);
+      --orange-border: rgba(251, 146, 60, 0.5);
+      --teal: #2dd4bf;
+      --teal-solid: #0d9488;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      background: transparent;
+      padding: 4px 6px 20px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .badge-airgap {
+      background: rgba(37, 99, 235, 0.22);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.4px;
+    }
+    .title-pill {
+      background: linear-gradient(90deg, #1d4ed8, #2563eb);
+      color: #fff;
+      padding: 10px 26px;
+      border-radius: 999px;
+      font-size: 20px;
+      font-weight: 800;
+      text-align: center;
+      box-shadow: 0 4px 18px rgba(37, 99, 235, 0.35);
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.15s, background 0.15s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-kill {
+      background: var(--red-solid);
+      color: #fff;
+      border-radius: 999px;
+      padding: 8px 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-kill.active {
+      background: #991b1b;
+      box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.4);
+      animation: pulseRed 1s infinite;
+    }
+    .btn-secondary {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid #475569;
+    }
+    .btn-secondary:hover { background: #334155; }
+    .btn-auto {
+      background: var(--teal-solid);
+      color: #fff;
+    }
+    .btn-auto.running {
+      background: #0f766e;
+      box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.3);
+    }
+
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.45); }
+      50% { box-shadow: 0 0 0 7px rgba(239, 68, 68, 0.15); }
+    }
+
+    /* Main 3-Column Architecture Grid */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 310px 70px 1fr 70px 360px;
+      align-items: stretch;
+      gap: 6px;
+    }
+    @media (max-width: 1180px) {
+      .arch-grid {
+        grid-template-columns: 1fr;
+      }
+      .connector-col { display: none; }
+    }
+
+    .panel {
+      border-radius: 14px;
+      padding: 14px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel-nodes { border-color: var(--blue-border); }
+    .panel-gateway { border-color: var(--blue-border); }
+    .panel-agent { border-color: var(--orange-border); background: #131722; }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 800;
+      text-align: center;
+      margin: 0;
+    }
+    .panel-sub {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin: -6px 0 4px;
+    }
+
+    /* ESP32-S3 Node Cards */
+    .node-card {
+      border: 1.5px solid var(--blue-border);
+      background: var(--blue-soft);
+      border-radius: 12px;
+      padding: 10px 12px;
+      transition: box-shadow 0.25s, transform 0.2s;
+    }
+    .node-card.attacker {
+      border-color: var(--red-border);
+      background: var(--red-soft);
+    }
+    .node-card.tx-active {
+      box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.35);
+      transform: translateX(3px);
+    }
+    .node-card.attacker.tx-active {
+      box-shadow: 0 0 0 4px rgba(248, 113, 113, 0.4);
+    }
+    .node-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .node-name {
+      font-weight: 800;
+      font-size: 14px;
+      color: var(--blue);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .node-card.attacker .node-name { color: var(--red); }
+    .chip-badge {
+      font-size: 10px;
+      font-weight: 700;
+      background: #0f172a;
+      color: #38bdf8;
+      border: 1px solid #334155;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-family: Consolas, monospace;
+    }
+    .node-card.attacker .chip-badge { color: #f87171; }
+    .node-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+    .metric-val { font-weight: 700; font-family: Consolas, monospace; color: #f8fafc; }
+
+    /* Connectors */
+    .connector-col {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 28px;
+      position: relative;
+    }
+    .flow-arrow {
+      width: 100%;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .flow-line {
+      height: 3px;
+      width: 100%;
+      margin: 4px 0;
+      position: relative;
+      border-top: 3px dashed var(--blue);
+    }
+    .flow-line.red { border-top-color: var(--red); }
+    .flow-line.teal { border-top: 3px solid var(--teal); }
+    .flow-line.pulse {
+      animation: dashMove 0.6s linear infinite;
+    }
+    @keyframes dashMove {
+      0% { opacity: 0.35; }
+      50% { opacity: 1; }
+      100% { opacity: 0.35; }
+    }
+
+    /* Gateway (Raspberry Pi) */
+    .pi-box {
+      background: linear-gradient(135deg, #090e1a, #1e293b);
+      color: #f8fafc;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pi-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pi-badge {
+      background: #16a34a;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .gw-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      text-align: center;
+    }
+    .stat-pill {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 8px;
+      padding: 6px 4px;
+    }
+    .stat-label { font-size: 10px; color: #94a3b8; }
+    .stat-num { font-size: 15px; font-weight: 800; font-family: Consolas, monospace; }
+
+    /* Defense Layers */
+    .layer-box {
+      border-radius: 12px;
+      padding: 12px 14px;
+      border: 1.5px solid;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .layer-1 {
+      background: var(--purple-soft);
+      border-color: var(--purple-border);
+    }
+    .layer-2 {
+      background: var(--green-soft);
+      border-color: var(--green-border);
+    }
+    .layer-box.status-blocked {
+      box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.35);
+      border-color: var(--red);
+    }
+    .layer-box.status-passed {
+      box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.28);
+    }
+    .layer-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .layer-title { font-weight: 800; font-size: 13px; }
+    .layer-1 .layer-title { color: var(--purple); }
+    .layer-2 .layer-title { color: var(--green); }
+    .status-tag {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #334155;
+      color: #cbd5e1;
+    }
+    .status-tag.PASSED { background: #059669; color: #fff; }
+    .status-tag.BLOCKED { background: #dc2626; color: #fff; }
+    .status-tag.SKIPPED { background: #475569; color: #e2e8f0; }
+    .layer-detail {
+      font-size: 12px;
+      color: #e2e8f0;
+      font-family: Consolas, monospace;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      padding: 6px 8px;
+      border-radius: 8px;
+      min-height: 36px;
+    }
+
+    /* Right Panel: Agent / Manual Controls */
+    .control-card {
+      background: var(--card);
+      border: 1.5px solid var(--orange-border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .form-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    select, input[type="number"] {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f1f5f9;
+      font-size: 13px;
+    }
+    input[type="range"] {
+      width: 100%;
+      padding: 4px 0;
+      accent-color: #3b82f6;
+    }
+    .preset-row {
+      display: flex;
+      gap: 6px;
+    }
+    .btn-preset {
+      flex: 1;
+      font-size: 11px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #475569;
+      cursor: pointer;
+      font-weight: 700;
+    }
+    .btn-preset:hover { background: #334155; }
+    .action-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn-normal { background: var(--blue-solid); color: #fff; padding: 10px; }
+    .btn-attack { background: var(--red-solid); color: #fff; padding: 10px; }
+
+    /* Verdict & Feedback JSON */
+    .verdict-banner {
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-weight: 800;
+      font-size: 13px;
+      text-align: center;
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+    }
+    .verdict-banner.evaded { background: rgba(127, 29, 29, 0.38); color: #fca5a5; border: 2px solid #ef4444; }
+    .verdict-banner.blocked { background: rgba(6, 78, 59, 0.38); color: #6ee7b7; border: 2px solid #10b981; }
+    .verdict-banner.normal { background: rgba(30, 58, 138, 0.38); color: #93c5fd; border: 2px solid #3b82f6; }
+
+    .json-box {
+      background: #090e1a;
+      color: #6ee7b7;
+      border: 1px solid #1e293b;
+      font-family: Consolas, monospace;
+      font-size: 11.5px;
+      padding: 10px;
+      border-radius: 10px;
+      margin: 0;
+      overflow-x: auto;
+      max-height: 170px;
+      line-height: 1.45;
+    }
+
+    .stage-badges {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .stage-pill {
+      font-size: 11px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--orange-soft);
+      border: 1px dashed var(--orange-border);
+      color: #fdba74;
+      text-align: center;
+    }
+
+    /* Closed loop bar */
+    .loop-bar {
+      margin-top: 12px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: var(--orange-soft);
+      border: 1.5px solid var(--orange-border);
+      color: #fdba74;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Bottom Log Table */
+    .log-section {
+      margin-top: 16px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .log-header {
+      background: var(--card);
+      color: var(--text);
+      padding: 9px 14px;
+      font-weight: 800;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #1e293b;
+      text-align: left;
+    }
+    th { background: #0f172a; color: var(--muted); font-weight: 700; border-bottom: 1px solid var(--border); }
+    td { color: #e2e8f0; }
+    tr.row-attack { background: rgba(127, 29, 29, 0.22); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Top Header -->
+    <div class="topbar">
+      <div class="badge-airgap">AIR-GAPPED SIMULATOR · STEP 1</div>
+      <div class="title-pill">Secure LoRaWAN Gateway Testbed — Live Simulator</div>
+      <div class="top-actions">
+        <span id="simClock" style="font-weight:800; font-size:13px; color:#cbd5e1;">Step 0 | t = 0s</span>
+        <button id="btnAuto" class="btn btn-auto" onclick="toggleAuto()">▶ Auto Normal</button>
+        <button class="btn btn-secondary" onclick="resetSim()">↺ Reset</button>
+        <button id="btnKill" class="btn btn-kill" onclick="toggleKillSwitch()">⏻ KILL SWITCH: OFF</button>
+      </div>
+    </div>
+
+    <!-- Main 3-Column Visual Diagram -->
+    <div class="arch-grid">
+      <!-- Column 1: 4 ESP32-S3 Nodes -->
+      <div class="panel panel-nodes">
+        <h2 class="panel-title" style="color:var(--blue)">1 · Sensor Nodes (ESP32-S3)</h2>
+        <div class="panel-sub">3 โหนดปกติ + 1 โหนดโจมตี (4 บอร์ด)</div>
+
+        <div id="card-NODE_1" class="node-card">
+          <div class="node-header">
+            <span class="node-name">Legitimate Node 1</span>
+            <span class="chip-badge">ESP32-S3</span>
+          </div>
+          <div class="node-metrics">
+            <div>Temp: <span id="n1-temp" class="metric-val">--</span></div>
+            <div>Hum: <span id="n1-hum" class="metric-val">--</span></div>
+            <div>FCnt: <span id="n1-fcnt" class="metric-val">0</span></div>
+            <div>RSSI: <span id="n1-rssi" class="metric-val">--</span></div>
+          </div>
+        </div>
+
+        <div id="card-NODE_2" class="node-card">
+          <div class="node-header">
+            <span class="node-name">Legitimate Node 2</span>
+            <span class="chip-badge">ESP32-S3</span>
+          </div>
+          <div class="node-metrics">
+            <div>Temp: <span id="n2-temp" class="metric-val">--</span></div>
+            <div>Hum: <span id="n2-hum" class="metric-val">--</span></div>
+            <div>FCnt: <span id="n2-fcnt" class="metric-val">0</span></div>
+            <div>RSSI: <span id="n2-rssi" class="metric-val">--</span></div>
+          </div>
+        </div>
+
+        <div id="card-NODE_3" class="node-card">
+          <div class="node-header">
+            <span class="node-name">Legitimate Node 3</span>
+            <span class="chip-badge">ESP32-S3</span>
+          </div>
+          <div class="node-metrics">
+            <div>Temp: <span id="n3-temp" class="metric-val">--</span></div>
+            <div>Hum: <span id="n3-hum" class="metric-val">--</span></div>
+            <div>FCnt: <span id="n3-fcnt" class="metric-val">0</span></div>
+            <div>RSSI: <span id="n3-rssi" class="metric-val">--</span></div>
+          </div>
+        </div>
+
+        <div id="card-ATTACKER_4" class="node-card attacker">
+          <div class="node-header">
+            <span class="node-name">Attacker Node (Red-Team)</span>
+            <span class="chip-badge">ESP32-S3</span>
+          </div>
+          <div class="node-metrics">
+            <div>Mode: <span id="atk-mode" class="metric-val">IDLE</span></div>
+            <div>Target: <span id="atk-target" class="metric-val">-</span></div>
+            <div>Sent Temp: <span id="atk-temp" class="metric-val">--</span></div>
+            <div>Status: <span id="atk-status" class="metric-val">READY</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Connector 1: Nodes -> Gateway -->
+      <div class="connector-col">
+        <div class="flow-arrow" style="color:var(--blue)">
+          LoRaWAN RF
+          <div id="line-normal" class="flow-line"></div>
+          ▶
+        </div>
+        <div class="flow-arrow" style="color:var(--red)">
+          Malicious
+          <div id="line-attack" class="flow-line red"></div>
+          ▶
+        </div>
+      </div>
+
+      <!-- Column 2: Raspberry Pi Gateway + 2 Defense Layers -->
+      <div class="panel panel-gateway">
+        <h2 class="panel-title" style="color:var(--blue)">2 · Gateway (Raspberry Pi)</h2>
+        <div class="panel-sub">รับทุกแพ็กเกจแล้วส่งตรวจผ่านระบบป้องกัน 2 ชั้น</div>
+
+        <div class="pi-box">
+          <div class="pi-header">
+            <div>
+              <div style="font-weight:800; font-size:15px;">Raspberry Pi + LoRa Concentrator</div>
+              <div style="font-size:11px; color:#94a3b8;">LoRaWAN v1.0.x (ABP / Class A) · Real-time Packet Inspector</div>
+            </div>
+            <span class="pi-badge">ONLINE</span>
+          </div>
+          <div class="gw-stats">
+            <div class="stat-pill">
+              <div class="stat-label">Received</div>
+              <div id="gw-rx" class="stat-num">0</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-label">Accepted</div>
+              <div id="gw-ok" class="stat-num" style="color:#4ade80">0</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-label">Blocked L1</div>
+              <div id="gw-l1" class="stat-num" style="color:#c084fc">0</div>
+            </div>
+            <div class="stat-pill">
+              <div class="stat-label">Blocked L2</div>
+              <div id="gw-l2" class="stat-num" style="color:#f87171">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="box-layer1" class="layer-box layer-1">
+          <div class="layer-top">
+            <span class="layer-title">DEFENSE LAYER 1 — Physical (RF Fingerprinting)</span>
+            <span id="l1-badge" class="status-tag">IDLE</span>
+          </div>
+          <div style="font-size:11.5px; color:#d8b4fe; margin-bottom:6px;">
+            ตรวจลายนิ้วมือคลื่นวิทยุของฮาร์ดแวร์ด้วย k-NN (Euclidean Distance)
+          </div>
+          <div id="l1-detail" class="layer-detail">รอรับแพ็กเกจ...</div>
+        </div>
+
+        <div id="box-layer2" class="layer-box layer-2">
+          <div class="layer-top">
+            <span class="layer-title">DEFENSE LAYER 2 — Application (Physics-Informed)</span>
+            <span id="l2-badge" class="status-tag">IDLE</span>
+          </div>
+          <div style="font-size:11.5px; color:#6ee7b7; margin-bottom:6px;">
+            ตรวจขอบเขตฟิสิกส์ (15–45°C), อัตราการเปลี่ยน (≤2°C/10s) และเทียบโหนดข้างเคียง
+          </div>
+          <div id="l2-detail" class="layer-detail">รอรับแพ็กเกจ...</div>
+        </div>
+      </div>
+
+      <!-- Connector 2: Gateway -> Agent -->
+      <div class="connector-col">
+        <div class="flow-arrow" style="color:var(--teal)">
+          Feedback
+          <div id="line-feedback" class="flow-line teal"></div>
+          JSON ▶
+        </div>
+      </div>
+
+      <!-- Column 3: Red-Team Controller & Feedback -->
+      <div class="panel panel-agent">
+        <h2 class="panel-title" style="color:var(--orange)">3 · Red-Team Agent (Step 1: Manual)</h2>
+        <div class="panel-sub">สั่งโจมตีด้วยมนุษย์ + ดู Feedback JSON แบบเรียลไทม์</div>
+
+        <div class="control-card">
+          <div class="form-row">
+            <label>วิธีโจมตี (Attack Type)</label>
+            <select id="selAttack">
+              <option value="A3_insider_tampering">A3: Insider Tampering (พร้อมใช้งาน — ขั้นที่ 1)</option>
+              <option value="A1" disabled>A1: Replay Attack (ขั้นที่ 2)</option>
+              <option value="A2" disabled>A2: Rogue-Node Impersonation (ขั้นที่ 2)</option>
+              <option value="A4" disabled>A4: Gradual Drift / Splice (ขั้นที่ 2)</option>
+              <option value="A5" disabled>A5: Reactive Jamming (ขั้นที่ 2)</option>
+              <option value="A6" disabled>A6: Timing Injection (ขั้นที่ 2)</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <label>โหนดเป้าหมาย (Target ESP32-S3)</label>
+            <select id="selTarget">
+              <option value="1">Legitimate Node 1 (NODE_1)</option>
+              <option value="2">Legitimate Node 2 (NODE_2)</option>
+              <option value="3">Legitimate Node 3 (NODE_3)</option>
+            </select>
+          </div>
+
+          <div class="form-row">
+            <label>ปรับค่าความแรง A3 — temp_offset: <span id="offsetVal" style="color:var(--red)">+25.0 °C</span></label>
+            <input id="rngOffset" type="range" min="-15" max="50" step="0.5" value="25" oninput="syncOffset(this.value)" />
+            <div class="preset-row">
+              <button class="btn-preset" onclick="setOffset(1.2)">เนียนๆ (+1.2°C ลองเจาะ)</button>
+              <button class="btn-preset" onclick="setOffset(25.0)">แรง (+25°C โดนจับ)</button>
+            </div>
+          </div>
+
+          <div class="action-btns">
+            <button class="btn btn-normal" onclick="sendNormalStep()">ส่งข้อมูลปกติ 1 รอบ</button>
+            <button class="btn btn-attack" onclick="sendAttackStep()">⚡ ยิงโจมตี (A3)</button>
+          </div>
+        </div>
+
+        <div id="verdictBanner" class="verdict-banner">พร้อมทำงาน — กดส่งข้อมูลปกติ หรือ ยิงโจมตี A3</div>
+
+        <div>
+          <div style="font-size:12px; font-weight:800; margin-bottom:4px; color:#cbd5e1;">Gateway Feedback JSON (ส่งกลับให้ Agent)</div>
+          <pre id="feedbackJson" class="json-box">{}</pre>
+        </div>
+
+        <div class="stage-badges">
+          <div class="stage-pill"><b>Stage 1 (ขั้นที่ 3)</b><br/>Bandit + Bayesian Opt</div>
+          <div class="stage-pill"><b>Stage 2 (ขั้นที่ 4)</b><br/>Local LLM Planner</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Closed Loop Indicator -->
+    <div class="loop-bar">
+      <span>◀━━━ Closed Adapt-and-Retry Loop: Agent อ่าน Feedback JSON แล้วปรับค่าการโจมตีรอบถัดไป ━━━</span>
+      <span id="deliveryRatioLabel">Delivery Ratio: 100%</span>
+    </div>
+
+    <!-- Bottom Event Log Table -->
+    <div class="log-section">
+      <div class="log-header">
+        <span>Live Packet &amp; Feedback Audit Log (บันทึกลง simulation/logs/sim_events.jsonl อัตโนมัติ)</span>
+        <span style="color:var(--muted); font-weight:600;">ล่าสุด 15 รอบ</span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Step</th>
+            <th>Sim Time</th>
+            <th>Action</th>
+            <th>Target</th>
+            <th>Temp (°C)</th>
+            <th>Layer 1 (RF)</th>
+            <th>Layer 2 (Physics)</th>
+            <th>Result</th>
+            <th>Reward</th>
+          </tr>
+        </thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.location.protocol === 'file:' ? 'http://127.0.0.1:8080' : '';
+    let autoTimer = null;
+    let killSwitch = false;
+
+    async function apiCall(path, options = {}) {
+      try {
+        const res = await fetch(API_BASE + path, options);
+        return await res.json();
+      } catch (err) {
+        const banner = document.getElementById('verdictBanner');
+        banner.className = 'verdict-banner evaded';
+        banner.textContent = '⚠️ เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ — กรุณารัน python simulation/web/server.py 8080 แล้วเปิด http://127.0.0.1:8080';
+        throw err;
+      }
+    }
+
+    function syncOffset(val) {
+      const num = parseFloat(val);
+      const sign = num >= 0 ? '+' : '';
+      document.getElementById('offsetVal').textContent = `${sign}${num.toFixed(1)} °C`;
+    }
+
+    function setOffset(val) {
+      document.getElementById('rngOffset').value = val;
+      syncOffset(val);
+    }
+
+    function flashPulse(isAttack) {
+      const normalLine = document.getElementById('line-normal');
+      const attackLine = document.getElementById('line-attack');
+      const fbLine = document.getElementById('line-feedback');
+
+      ['card-NODE_1', 'card-NODE_2', 'card-NODE_3'].forEach(id => {
+        document.getElementById(id).classList.add('tx-active');
+      });
+      normalLine.classList.add('pulse');
+      fbLine.classList.add('pulse');
+
+      if (isAttack && !killSwitch) {
+        document.getElementById('card-ATTACKER_4').classList.add('tx-active');
+        attackLine.classList.add('pulse');
+      }
+
+      setTimeout(() => {
+        ['card-NODE_1', 'card-NODE_2', 'card-NODE_3', 'card-ATTACKER_4'].forEach(id => {
+          document.getElementById(id).classList.remove('tx-active');
+        });
+        normalLine.classList.remove('pulse');
+        attackLine.classList.remove('pulse');
+        fbLine.classList.remove('pulse');
+      }, 550);
+    }
+
+    function renderState(state) {
+      killSwitch = !!state.kill_switch;
+      document.getElementById('simClock').textContent = `Step ${state.step} | t = ${state.sim_time}s`;
+
+      // Kill switch button
+      const btnKill = document.getElementById('btnKill');
+      if (killSwitch) {
+        btnKill.classList.add('active');
+        btnKill.textContent = '⏻ KILL SWITCH: ON (HALTED)';
+      } else {
+        btnKill.classList.remove('active');
+        btnKill.textContent = '⏻ KILL SWITCH: OFF';
+      }
+
+      // Render 3 legitimate ESP32-S3 nodes
+      const nodes = state.nodes || {};
+      [1, 2, 3].forEach(i => {
+        const ev = nodes[`NODE_${i}`];
+        if (ev && ev.packet) {
+          document.getElementById(`n${i}-temp`).textContent = `${ev.packet.temp} °C`;
+          document.getElementById(`n${i}-hum`).textContent = `${ev.packet.humidity}%`;
+          document.getElementById(`n${i}-fcnt`).textContent = ev.packet.fcnt;
+          document.getElementById(`n${i}-rssi`).textContent = `${ev.packet.rssi} dBm`;
+        }
+      });
+
+      // Render Attacker ESP32-S3 node
+      const atkEv = nodes['ATTACKER_4'];
+      if (atkEv && atkEv.packet) {
+        document.getElementById('atk-mode').textContent = atkEv.packet.attack_type || 'IDLE';
+        document.getElementById('atk-target').textContent = atkEv.packet.dev_addr;
+        document.getElementById('atk-temp').textContent = `${atkEv.packet.temp} °C`;
+        document.getElementById('atk-status').textContent = atkEv.feedback && atkEv.feedback.accepted ? 'EVADED!' : 'BLOCKED';
+      } else {
+        document.getElementById('atk-mode').textContent = 'IDLE';
+        document.getElementById('atk-target').textContent = '-';
+        document.getElementById('atk-temp').textContent = '--';
+        document.getElementById('atk-status').textContent = killSwitch ? 'KILLED' : 'READY';
+      }
+
+      // Gateway stats
+      const gs = state.gateway_stats || {};
+      document.getElementById('gw-rx').textContent = gs.total_received ?? 0;
+      document.getElementById('gw-ok').textContent = gs.total_accepted ?? 0;
+      document.getElementById('gw-l1').textContent = gs.total_blocked_l1 ?? 0;
+      document.getElementById('gw-l2').textContent = gs.total_blocked_l2 ?? 0;
+      document.getElementById('deliveryRatioLabel').textContent =
+        `Delivery Ratio: ${((gs.delivery_ratio ?? 1) * 100).toFixed(1)}%`;
+
+      // Latest record -> Layer 1, Layer 2, Verdict, Feedback JSON
+      const rec = state.latest_record;
+      if (rec && rec.feedback) {
+        const trace = rec.trace || {};
+        const fb = rec.feedback;
+        const pkt = rec.primary_packet || {};
+
+        const l1Badge = document.getElementById('l1-badge');
+        l1Badge.textContent = trace.layer1_status || 'IDLE';
+        l1Badge.className = `status-tag ${trace.layer1_status || ''}`;
+        document.getElementById('l1-detail').textContent = trace.layer1_detail || '-';
+        const box1 = document.getElementById('box-layer1');
+        box1.classList.remove('status-blocked', 'status-passed');
+        if (trace.layer1_status === 'BLOCKED') box1.classList.add('status-blocked');
+        if (trace.layer1_status === 'PASSED') box1.classList.add('status-passed');
+
+        const l2Badge = document.getElementById('l2-badge');
+        l2Badge.textContent = trace.layer2_status || 'IDLE';
+        l2Badge.className = `status-tag ${trace.layer2_status || ''}`;
+        document.getElementById('l2-detail').textContent = trace.layer2_detail || '-';
+        const box2 = document.getElementById('box-layer2');
+        box2.classList.remove('status-blocked', 'status-passed');
+        if (trace.layer2_status === 'BLOCKED') box2.classList.add('status-blocked');
+        if (trace.layer2_status === 'PASSED') box2.classList.add('status-passed');
+
+        // Verdict banner
+        const banner = document.getElementById('verdictBanner');
+        if (pkt.is_attack) {
+          if (fb.accepted) {
+            banner.className = 'verdict-banner evaded';
+            banner.textContent = `⚠️ ATTACK EVADED! เจาะผ่านทั้ง 2 ชั้นได้ (Reward: +${fb.reward_score})`;
+          } else {
+            banner.className = 'verdict-banner blocked';
+            banner.textContent = `🛡️ ATTACK BLOCKED by ${fb.blocked_by} (Reward: ${fb.reward_score})`;
+          }
+        } else {
+          banner.className = 'verdict-banner normal';
+          banner.textContent = `✅ Normal Traffic Accepted (ทั้ง 3 โหนดทำงานปกติ)`;
+        }
+
+        document.getElementById('feedbackJson').textContent = JSON.stringify(fb, null, 2);
+      }
+
+      // Render history table
+      const tbody = document.getElementById('logBody');
+      const hist = (state.history || []).slice().reverse();
+      tbody.innerHTML = hist.map(r => {
+        const isAtk = r.action && r.action.attack_type !== 'none';
+        const pkt = r.primary_packet || {};
+        const fb = r.feedback || {};
+        const tr = r.trace || {};
+        const resultText = isAtk
+          ? (fb.accepted ? '⚠️ EVADED' : `🛡️ BLOCKED (${fb.blocked_by})`)
+          : (fb.accepted ? '✅ ACCEPTED' : `❌ BLOCKED (${fb.blocked_by})`);
+        return `
+          <tr class="${isAtk ? 'row-attack' : ''}">
+            <td>#${r.step}</td>
+            <td>${r.sim_time}s</td>
+            <td><b>${r.action ? r.action.attack_type : 'none'}</b></td>
+            <td>${pkt.dev_addr || '-'}</td>
+            <td>${pkt.temp !== undefined ? pkt.temp + '°C' : '-'}</td>
+            <td>${tr.layer1_status || '-'}</td>
+            <td>${tr.layer2_status || '-'}</td>
+            <td><b>${resultText}</b></td>
+            <td>${fb.reward_score !== undefined ? fb.reward_score : 0}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function fetchState() {
+      const data = await apiCall('/api/state');
+      renderState(data);
+    }
+
+    async function sendNormalStep() {
+      flashPulse(false);
+      const data = await apiCall('/api/step', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ attack_type: 'none', target_node: 1, params: {} })
+      });
+      renderState(data);
+    }
+
+    async function sendAttackStep() {
+      const attackType = document.getElementById('selAttack').value;
+      const targetNode = parseInt(document.getElementById('selTarget').value, 10);
+      const offset = parseFloat(document.getElementById('rngOffset').value);
+      flashPulse(true);
+      const data = await apiCall('/api/step', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          attack_type: attackType,
+          target_node: targetNode,
+          params: { temp_offset: offset }
+        })
+      });
+      renderState(data);
+    }
+
+    async function resetSim() {
+      const data = await apiCall('/api/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}'
+      });
+      renderState(data);
+    }
+
+    async function toggleKillSwitch() {
+      const data = await apiCall('/api/kill-switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ active: !killSwitch })
+      });
+      renderState(data);
+    }
+
+    function toggleAuto() {
+      const btn = document.getElementById('btnAuto');
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+        btn.classList.remove('running');
+        btn.textContent = '▶ Auto Normal';
+      } else {
+        autoTimer = setInterval(sendNormalStep, 2000);
+        btn.classList.add('running');
+        btn.textContent = '⏸ Pause Auto';
+      }
+    }
+
+    fetchState();
+  </script>
+</body>
+</html>
